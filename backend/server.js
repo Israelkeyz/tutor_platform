@@ -11,35 +11,43 @@ const assessmentRouter = require("./routes/assessmentRoutes");
 const adminManagementRouter = require("./routes/adminManagementRoutes");
 
 const app = express();
-const PORT = process.env.PORT || 5000;
 
 // Middleware
-app.use(
-  cors({
-    // origin: "http://localhost:5173", // or your frontend Vite port
-    // credentials: true,
-    // allowedHeaders: ["Content-Type", "Authorization"],
-  }),
-);
+app.use(cors());
 app.use(express.json());
-app.use(express.urlencoded({ extended: true })); // Parse URL-encoded bodies for form data
-app.use("/uploads", express.static("uploads")); // Serve uploaded files locally
+app.use(express.urlencoded({ extended: true }));
+app.use("/uploads", express.static("uploads"));
 
 // API Routes
 app.use("/api/auth", authRouter);
-app.use("/api/quizzes", quizRouter); // [UPDATED] Mount quiz routes under /api/quizzes
-app.use("/api/tutor-requests", tutorRequestRouter); // [UPDATED] Mount routes under /api/tutor-requests
-app.use("/api/assessments", assessmentRouter); // [UPDATED]
-app.use("/api/admin-management", adminManagementRouter); // [UPDATED]
+app.use("/api/quizzes", quizRouter);
+app.use("/api/tutor-requests", tutorRequestRouter);
+app.use("/api/assessments", assessmentRouter);
+app.use("/api/admin-management", adminManagementRouter);
 
 // Test Route
 app.get("/", (req, res) => {
   res.json({ message: "Tutor Platform API is running successfully!" });
 });
 
-// Run DB Initialization then start server
-initializeDatabase().then(() => {
-  app.listen(PORT, () => {
-    console.log(`[Server] Server is running on port ${PORT}`);
+// If running locally, initialize DB and listen on port
+if (process.env.NODE_ENV !== "production") {
+  const PORT = process.env.PORT || 5000;
+  initializeDatabase()
+    .then(() => {
+      app.listen(PORT, () => {
+        console.log(`[Server] Server is running on port ${PORT}`);
+      });
+    })
+    .catch((err) => {
+      console.error("[Database Error] Failed to initialize:", err);
+    });
+} else {
+  // On Vercel (Production), initialize DB safely on cold start without blocking app export
+  initializeDatabase().catch((err) => {
+    console.error("[Database Warning] DB Init failed on cold start:", err);
   });
-});
+}
+
+// CRITICAL FOR VERCEL: Export the Express app instance
+module.exports = app;
