@@ -14,7 +14,7 @@ if (process.env.MYSQL_ADDON_URI) {
     database: uri.pathname.replace(/^\//, ""),
     port: uri.port || 3306,
     waitForConnections: true,
-    connectionLimit: 2,
+    connectionLimit: 5,
     queueLimit: 0,
     connectTimeout: 30000,
     ssl: {
