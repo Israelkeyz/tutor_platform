@@ -3,7 +3,6 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
-const initializeDatabase = require("./models/initDb");
 const authRouter = require("./routes/authRoutes");
 const quizRouter = require("./routes/quizRoutes");
 const tutorRequestRouter = require("./routes/tutorRequestRoutes");
@@ -30,22 +29,11 @@ app.get("/", (req, res) => {
   res.json({ message: "Tutor Platform API is running successfully!" });
 });
 
-// If running locally, initialize DB and listen on port
+// Local development listening configuration
 if (process.env.NODE_ENV !== "production") {
   const PORT = process.env.PORT || 5000;
-  initializeDatabase()
-    .then(() => {
-      app.listen(PORT, () => {
-        console.log(`[Server] Server is running on port ${PORT}`);
-      });
-    })
-    .catch((err) => {
-      console.error("[Database Error] Failed to initialize:", err);
-    });
-} else {
-  // On Vercel (Production), initialize DB safely on cold start without blocking app export
-  initializeDatabase().catch((err) => {
-    console.error("[Database Warning] DB Init failed on cold start:", err);
+  app.listen(PORT, () => {
+    console.log(`[Server] Server is running on port ${PORT}`);
   });
 }
 
