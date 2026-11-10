@@ -1,0 +1,97 @@
+import {
+  createContext,
+  useContext,
+  useState,
+  useEffect,
+  useCallback,
+} from "react";
+import { authApi } from "../services/api";
+
+const AuthContext = createContext(null);
+
+/**
+ * AuthProvider – centralized auth state using React Context.
+ * Stores token + user (including passport_url when available) in localStorage.
+ */
+export function AuthProvider({ children }) {
+  const [token, setToken] = useState(() => localStorage.getItem("tutor_token"));
+  const [user, setUser] = useState(() => {
+    try {
+      const raw = localStorage.getItem("tutor_user");
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (token) localStorage.setItem("tutor_token", token);
+    else localStorage.removeItem("tutor_token");
+  }, [token]);
+
+  useEffect(() => {
+    if (user) localStorage.setItem("tutor_user", JSON.stringify(user));
+    else localStorage.removeItem("tutor_user");
+  }, [user]);
+
+  const login = useCallback(async (email, password) => {
+    setLoading(true);
+    try {
+      const { data } = await authApi.login({ email, password });
+      // Keep any passport_url the backend may return; otherwise preserve previous local value
+      const prev = (() => {
+        try {
+          return JSON.parse(localStorage.getItem("tutor_user") || "null");
+        } catch {
+          return null;
+        }
+      })();
+      const nextUser = {
+        ...data.user,
+        passport_url: data.user.passport_url || prev?.passport_url || null,
+        phone: data.user.phone || prev?.phone || null,
+      };
+      setToken(data.token);
+      setUser(nextUser);
+      return { success: true, user: nextUser };
+    } catch (err) {
+      const msg = err.response?.data?.error || "Login failed";
+      return { success: false, error: msg };
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const logout = useCallback(() => {
+    setToken(null);
+    setUser(null);
+    localStorage.removeItem("tutor_token");
+    localStorage.removeItem("tutor_user");
+  }, []);
+
+  const updateUser = useCallback((partial) => {
+    setUser((prev) => (prev ? { ...prev, ...partial } : null));
+  }, []);
+
+  const isAuthenticated = !!token && !!user;
+
+  const value = {
+    token,
+    user,
+    loading,
+    login,
+    logout,
+    updateUser,
+    isAuthenticated,
+    setUser,
+  };
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used within AuthProvider");
+  return ctx;
+}
