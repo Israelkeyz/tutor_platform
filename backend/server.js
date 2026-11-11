@@ -13,28 +13,29 @@ const adminManagementRouter = require("./routes/adminManagementRoutes");
 const app = express();
 
 // Middleware
+// 1. Explicit CORS configuration allowing local dev and your frontend origin
 const allowedOrigins = [
-  "http://localhost:5173", // Local frontend development
-  "https://your-frontend-app.vercel.app", // Replace with your actual deployed frontend Vercel URL
+  "http://localhost:5173",
+  "https://your-frontend-app.vercel.app", // Replace with your actual deployed frontend URL if applicable
 ];
 
 app.use(
   cors({
     origin: function (origin, callback) {
-      // Allow requests with no origin (like mobile apps or curl requests)
       if (!origin) return callback(null, true);
       if (allowedOrigins.indexOf(origin) === -1) {
-        // If you want to temporarily allow ANY origin dynamically while testing,
-        // you can return true, but listing them is safer for production.
-        return callback(null, true); // Alternatively: callback(new Error('Not allowed by CORS'));
+        return callback(null, true); // Allow dynamically during development/testing
       }
       return callback(null, true);
     },
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"],
+    allowedHeaders: ["Content-Type", "Authorization", "X-Requested-With"],
   }),
 );
+
+// 2. Explicitly handle preflight OPTIONS requests for all routes
+app.options("*", cors());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use("/uploads", express.static("uploads"));
