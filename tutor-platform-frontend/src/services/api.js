@@ -1,11 +1,13 @@
 import axios from "axios";
 
-const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+// const API_BASE = import.meta.env.VITE_API_URL || "http://localhost:5000/api";
+const API_BASE = "https://tutor-platform-backend.vercel.app/api";
 const UPLOADS_BASE =
-  import.meta.env.VITE_UPLOADS_URL || "http://localhost:5000";
-
+  // import.meta.env.VITE_UPLOADS_URL || "http://localhost:5000";
+  "https://tutor-platform-backend.vercel.app";
 const api = axios.create({
   baseURL: API_BASE,
+  withCredentials: true,
 });
 
 // Attach JWT from localStorage on every request
