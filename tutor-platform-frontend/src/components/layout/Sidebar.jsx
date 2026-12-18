@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { useAuth } from "../../context/AuthContext";
+import { useNavigate } from "react-router-dom";
 
 const tutorLinks = [
   { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true },
@@ -55,6 +56,8 @@ export default function Sidebar({ open, onClose }) {
   if (role === "tutor") links = tutorLinks;
   if (role === "admin") links = adminLinks;
 
+  const navigate = useNavigate();
+
   return (
     <>
       {/* Mobile overlay */}
@@ -74,10 +77,21 @@ export default function Sidebar({ open, onClose }) {
         {/* Brand */}
         <div className="h-16 flex items-center justify-between px-5 border-b border-white/15 shrink-0">
           <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-lg bg-white/20 flex items-center justify-center text-white font-bold text-sm">
+            <div
+              className="h-8 w-8 rounded-lg bg-white/20 flex items-center justify-center text-white font-bold text-sm"
+              onClick={() => navigate("/")}
+            >
               TH
             </div>
-            <span className="font-semibold text-white">TutorHub</span>
+            <a
+              className="font-semibold text-white hover:text-bg-soft"
+              onClick={() => navigate("/")}
+              style={{
+                cursor: "pointer",
+              }}
+            >
+              TutorHub
+            </a>
           </div>
           <button
             className="lg:hidden p-1 rounded hover:bg-white/10 text-white"

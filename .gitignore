@@ -8,6 +8,7 @@ dist-ssr/
 # Ignore environment file
 backend/.env
 tutor-platform-frontend/.env.example
+tutor-platform-frontend/.env
 
 # Logs
 logs
@@ -28,3 +29,4 @@ lerna-debug.log*
 *.njsproj
 *.sln
 *.sw?
+notes.txt
