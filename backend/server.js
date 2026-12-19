@@ -47,6 +47,55 @@ app.use("/api/tutor-requests", tutorRequestRouter);
 app.use("/api/assessments", assessmentRouter);
 app.use("/api/admin-management", adminManagementRouter);
 
+// Health Checker
+const mysql = require("mysql2/promise");
+
+app.get("/api/db-check", async (req, res) => {
+  const rawUri = process.env.MYSQL_ADDON_URI;
+  if (!rawUri) {
+    return res
+      .status(500)
+      .json({ ok: false, reason: "MYSQL_ADDON_URI missing" });
+  }
+
+  let conn;
+  try {
+    const uri = new URL(rawUri);
+    const port = Number(uri.port) || 3306;
+
+    conn = await mysql.createConnection({
+      host: uri.hostname,
+      port,
+      user: decodeURIComponent(uri.username),
+      password: decodeURIComponent(uri.password),
+      database: uri.pathname.replace(/^\//, ""),
+      connectTimeout: 8000,
+      ssl: { rejectUnauthorized: false },
+    });
+
+    const [rows] = await conn.execute("SELECT 1 AS ok");
+    return res.json({
+      ok: true,
+      host: uri.hostname,
+      port,
+      result: rows,
+    });
+  } catch (err) {
+    return res.status(500).json({
+      ok: false,
+      code: err.code,
+      errno: err.errno,
+      address: err.address || null,
+      port: err.port || null,
+      message: err.message,
+    });
+  } finally {
+    if (conn) {
+      await conn.end().catch(() => {});
+    }
+  }
+});
+
 // Test Route
 app.get("/", (req, res) => {
   res.json({ message: "Tutor Platform API is running successfully!" });
