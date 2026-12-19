@@ -6,7 +6,6 @@ let poolConfig;
 
 // Check if a full Clever Cloud URI is provided in environment variables
 if (process.env.MYSQL_ADDON_URI) {
-  console.log("Clever Cloud URI provided");
   const uri = new URL(process.env.MYSQL_ADDON_URI);
   poolConfig = {
     host: uri.hostname,
@@ -22,7 +21,6 @@ if (process.env.MYSQL_ADDON_URI) {
       rejectUnauthorized: false,
     },
   };
-  console.log(poolConfig.host, uri.port);
 } else {
   // Fallback to local or individual environment variables
   poolConfig = {
