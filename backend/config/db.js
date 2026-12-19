@@ -22,7 +22,7 @@ if (process.env.MYSQL_ADDON_URI) {
       rejectUnauthorized: false,
     },
   };
-  console.log(poolConfig.host, poolConfig.user);
+  console.log(poolConfig.host, uri.port);
 } else {
   // Fallback to local or individual environment variables
   poolConfig = {
