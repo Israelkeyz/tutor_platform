@@ -11,6 +11,7 @@ import {
 import { useAuth } from "../context/AuthContext";
 import Button from "../components/ui/Button";
 import heroImage from "../assets/tutor-helping-kid.jpg";
+import webIcon from "../assets/tutor-hub-icon.png";
 
 /**
  * Public home / landing page at "/".
@@ -76,9 +77,10 @@ export default function Home() {
       <header className="h-16 bg-white border-b border-[var(--color-border)] sticky top-0 z-20">
         <div className="max-w-6xl mx-auto h-full px-4 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <div className="h-9 w-9 rounded-lg bg-[var(--color-primary)] flex items-center justify-center text-white font-bold text-sm">
+            {/* <div className="h-9 w-9 rounded-lg bg-[var(--color-primary)] flex items-center justify-center text-white font-bold text-sm">
               TH
-            </div>
+            </div> */}
+            <img src={webIcon} className="h-7 w-7" />
             <span className="font-semibold text-[var(--color-primary)] text-lg">
               TutorHub
             </span>
@@ -111,7 +113,7 @@ export default function Home() {
         style={{ backgroundImage: `url(${heroImage})` }}
       >
         {/* 3. Color Overlay (e.g., a dark tint or brand color with opacity) */}
-        <div className="absolute inset-0 bg-primary-dark/80"></div>
+        <div className="absolute inset-0 bg-gradient-to-br from-primary-dark/98 via-primary-dark/70 to-primary-dark/99"></div>
 
         <div className="relative z-10 max-w-6xl mx-auto px-4 py-16 md:py-24">
           <div className="max-w-2xl z-50">

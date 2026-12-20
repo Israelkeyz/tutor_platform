@@ -1,6 +1,6 @@
 // backend/routes/authRoutes.js
 const express = require("express");
-const upload = require("../middleware/upload");
+const { upload, handleUploadFields } = require("../middleware/upload");
 const { verifyToken, requireRole } = require("../middleware/auth");
 const {
   register,
@@ -16,14 +16,8 @@ const {
 
 const authRouter = express.Router();
 
-// Configure multer fields for multi-file upload support during registration
-const uploadFields = upload.fields([
-  { name: "passport", maxCount: 1 },
-  { name: "certificates", maxCount: 5 }, // Allow up to 5 certificates/files for tutors
-]);
-
 // Register endpoint (handles files & child info)
-authRouter.post("/register", uploadFields, register);
+authRouter.post("/register", handleUploadFields, register);
 
 // Email verification endpoint
 authRouter.get("/verify", verifyEmail);
@@ -36,7 +30,7 @@ authRouter.post("/forgot-password", forgotPassword);
 authRouter.post("/reset-password", resetPassword);
 
 // Profile Update route (supports updating passport and adding new certificates)
-authRouter.put("/profile", verifyToken, uploadFields, updateProfile);
+authRouter.put("/profile", verifyToken, handleUploadFields, updateProfile);
 
 // UPDATE
 // Current user full profile (bio + passport + certificates/children)

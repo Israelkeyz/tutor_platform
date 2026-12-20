@@ -1,5 +1,7 @@
 // backend/controllers/quizController.js
 const db = require("../config/db");
+const { uploadToCloudinary } = require("../middleware/upload");
+const { destroyCloudinaryAsset } = require("../utils/cloudinaryHelpers");
 
 /**
  * [ADMIN] Create a new quiz
@@ -52,6 +54,136 @@ exports.deleteQuiz = async (req, res) => {
   }
 };
 
+// /**
+//  * [ADMIN] Add a question to a quiz (supports optional image)
+//  */
+// exports.addQuestion = async (req, res) => {
+//   try {
+//     const { quizId } = req.params;
+//     const {
+//       question_text,
+//       option_a,
+//       option_b,
+//       option_c,
+//       option_d,
+//       correct_option,
+//     } = req.body;
+
+//     if (
+//       !question_text ||
+//       !option_a ||
+//       !option_b ||
+//       !option_c ||
+//       !option_d ||
+//       !correct_option
+//     ) {
+//       return res.status(400).json({
+//         error: "Question text, all 4 options, and correct option are required.",
+//       });
+//     }
+
+//     // Check if optional question image was uploaded
+//     const questionImageUrl = req.file
+//       ? `/uploads/questions/${req.file.filename}`
+//       : null;
+
+//     await db.query(
+//       `INSERT INTO quiz_questions (quiz_id, question_text, question_image_url, option_a, option_b, option_c, option_d, correct_option)
+//              VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+//       [
+//         quizId,
+//         question_text,
+//         questionImageUrl,
+//         option_a,
+//         option_b,
+//         option_c,
+//         option_d,
+//         correct_option,
+//       ],
+//     );
+
+//     res.status(201).json({ message: "Question added successfully to quiz." });
+//   } catch (error) {
+//     console.error("[Add Question Error]:", error);
+//     res.status(500).json({ error: "Server error while adding question." });
+//   }
+// };
+
+// /**
+//  * [ADMIN] Edit an existing quiz question
+//  */
+// exports.editQuestion = async (req, res) => {
+//   try {
+//     const { questionId } = req.params;
+//     const {
+//       question_text,
+//       option_a,
+//       option_b,
+//       option_c,
+//       option_d,
+//       correct_option,
+//     } = req.body;
+
+//     const [existing] = await db.query(
+//       "SELECT * FROM quiz_questions WHERE id = ?",
+//       [questionId],
+//     );
+//     if (existing.length === 0) {
+//       return res.status(404).json({ error: "Question not found." });
+//     }
+
+//     // Keep existing image if no new file is uploaded
+//     let questionImageUrl = existing[0].question_image_url;
+//     if (req.file) {
+//       questionImageUrl = `/uploads/questions/${req.file.filename}`;
+//     }
+
+//     await db.query(
+//       `UPDATE quiz_questions
+//              SET question_text = ?, question_image_url = ?, option_a = ?, option_b = ?, option_c = ?, option_d = ?, correct_option = ?
+//              WHERE id = ?`,
+//       [
+//         question_text,
+//         questionImageUrl,
+//         option_a,
+//         option_b,
+//         option_c,
+//         option_d,
+//         correct_option,
+//         questionId,
+//       ],
+//     );
+
+//     res.json({ message: "Question updated successfully." });
+//   } catch (error) {
+//     console.error("[Edit Question Error]:", error);
+//     res.status(500).json({ error: "Server error while editing question." });
+//   }
+// };
+
+// /**
+//  * [ADMIN] Delete a specific single question (Explicitly requested)
+//  */
+// exports.deleteQuestion = async (req, res) => {
+//   try {
+//     const { questionId } = req.params;
+
+//     const [existing] = await db.query(
+//       "SELECT id FROM quiz_questions WHERE id = ?",
+//       [questionId],
+//     );
+//     if (existing.length === 0) {
+//       return res.status(404).json({ error: "Question not found." });
+//     }
+
+//     await db.query("DELETE FROM quiz_questions WHERE id = ?", [questionId]);
+//     res.json({ message: "Question deleted successfully." });
+//   } catch (error) {
+//     console.error("[Delete Question Error]:", error);
+//     res.status(500).json({ error: "Server error while deleting question." });
+//   }
+// };
+
 /**
  * [ADMIN] Add a question to a quiz (supports optional image)
  */
@@ -80,10 +212,16 @@ exports.addQuestion = async (req, res) => {
       });
     }
 
-    // Check if optional question image was uploaded
-    const questionImageUrl = req.file
-      ? `/uploads/questions/${req.file.filename}`
-      : null;
+    // Upload optional question image to Cloudinary if present
+    let questionImageUrl = null;
+    if (req.file) {
+      const uploadedImage = await uploadToCloudinary(
+        req.file.buffer,
+        "tutor_platform/questions",
+        "image",
+      );
+      questionImageUrl = uploadedImage.secure_url;
+    }
 
     await db.query(
       `INSERT INTO quiz_questions (quiz_id, question_text, question_image_url, option_a, option_b, option_c, option_d, correct_option) 
@@ -130,10 +268,21 @@ exports.editQuestion = async (req, res) => {
       return res.status(404).json({ error: "Question not found." });
     }
 
-    // Keep existing image if no new file is uploaded
-    let questionImageUrl = existing[0].question_image_url;
+    const currentQuestion = existing[0];
+    const previousImageUrl = currentQuestion.question_image_url;
+
+    // Upload replacement image to Cloudinary if provided; otherwise keep existing
+    let questionImageUrl = previousImageUrl;
+    let imageReplaced = false;
+
     if (req.file) {
-      questionImageUrl = `/uploads/questions/${req.file.filename}`;
+      const uploadedImage = await uploadToCloudinary(
+        req.file.buffer,
+        "tutor_platform/questions",
+        "image",
+      );
+      questionImageUrl = uploadedImage.secure_url;
+      imageReplaced = true;
     }
 
     await db.query(
@@ -141,16 +290,20 @@ exports.editQuestion = async (req, res) => {
              SET question_text = ?, question_image_url = ?, option_a = ?, option_b = ?, option_c = ?, option_d = ?, correct_option = ? 
              WHERE id = ?`,
       [
-        question_text,
+        question_text ?? currentQuestion.question_text,
         questionImageUrl,
-        option_a,
-        option_b,
-        option_c,
-        option_d,
-        correct_option,
+        option_a ?? currentQuestion.option_a,
+        option_b ?? currentQuestion.option_b,
+        option_c ?? currentQuestion.option_c,
+        option_d ?? currentQuestion.option_d,
+        correct_option ?? currentQuestion.correct_option,
         questionId,
       ],
     );
+
+    if (imageReplaced && previousImageUrl) {
+      await destroyCloudinaryAsset(previousImageUrl, "image");
+    }
 
     res.json({ message: "Question updated successfully." });
   } catch (error) {
@@ -167,14 +320,21 @@ exports.deleteQuestion = async (req, res) => {
     const { questionId } = req.params;
 
     const [existing] = await db.query(
-      "SELECT id FROM quiz_questions WHERE id = ?",
+      "SELECT id, question_image_url FROM quiz_questions WHERE id = ?",
       [questionId],
     );
     if (existing.length === 0) {
       return res.status(404).json({ error: "Question not found." });
     }
 
+    const imageUrl = existing[0].question_image_url;
+
     await db.query("DELETE FROM quiz_questions WHERE id = ?", [questionId]);
+
+    if (imageUrl) {
+      await destroyCloudinaryAsset(imageUrl, "image");
+    }
+
     res.json({ message: "Question deleted successfully." });
   } catch (error) {
     console.error("[Delete Question Error]:", error);

@@ -1,40 +1,46 @@
 // backend/middleware/upload.js
 const multer = require("multer");
 const path = require("path");
-const fs = require("fs");
+// const fs = require("fs");
+const cloudinary = require("../config/cloudinary");
 
-// Ensure upload destination directories exist before saving files
-const ensureDirExists = (dirPath) => {
-  if (!fs.existsSync(dirPath)) {
-    fs.mkdirSync(dirPath, { recursive: true });
-  }
-};
+const MAX_FILE_SIZE = 500 * 1024; // 500 KB
 
-// Configure local storage engine for Multer
-const storage = multer.diskStorage({
-  destination: (req, file, cb) => {
-    let uploadPath = "uploads/";
+// // Ensure upload destination directories exist before saving files
+// const ensureDirExists = (dirPath) => {
+//   if (!fs.existsSync(dirPath)) {
+//     fs.mkdirSync(dirPath, { recursive: true });
+//   }
+// };
 
-    // UPDATE: Route files to their respective folders based on fieldname
-    if (file.fieldname === "passport") {
-      uploadPath += "passports/";
-    } else if (file.fieldname === "certificates") {
-      uploadPath += "certificates/";
-    } else if (file.fieldname === "question_image") {
-      uploadPath += "questions/";
-    } else {
-      uploadPath += "misc/";
-    }
+// Keep file in memory instead of writing to disk
+const storage = multer.memoryStorage();
 
-    ensureDirExists(uploadPath);
-    cb(null, uploadPath);
-  },
-  filename: (req, file, cb) => {
-    // Generate unique filename using current timestamp and original name prefix to avoid overwriting
-    const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
-    cb(null, uniqueSuffix + "-" + file.originalname.replace(/\s+/g, "_"));
-  },
-});
+// // Configure local storage engine for Multer
+// const storage = multer.diskStorage({
+//   destination: (req, file, cb) => {
+//     let uploadPath = "uploads/";
+
+//     // UPDATE: Route files to their respective folders based on fieldname
+//     if (file.fieldname === "passport") {
+//       uploadPath += "passports/";
+//     } else if (file.fieldname === "certificates") {
+//       uploadPath += "certificates/";
+//     } else if (file.fieldname === "question_image") {
+//       uploadPath += "questions/";
+//     } else {
+//       uploadPath += "misc/";
+//     }
+
+//     ensureDirExists(uploadPath);
+//     cb(null, uploadPath);
+//   },
+//   filename: (req, file, cb) => {
+//     // Generate unique filename using current timestamp and original name prefix to avoid overwriting
+//     const uniqueSuffix = Date.now() + "-" + Math.round(Math.random() * 1e9);
+//     cb(null, uniqueSuffix + "-" + file.originalname.replace(/\s+/g, "_"));
+//   },
+// });
 
 // Robust file filter validation
 const fileFilter = (req, file, cb) => {
@@ -66,8 +72,64 @@ const fileFilter = (req, file, cb) => {
 
 const upload = multer({
   storage: storage,
-  limits: { fileSize: 0.5 * 1024 * 1024 }, // Limit file size to 0.5MB per file
+  limits: { fileSize: MAX_FILE_SIZE }, // Limit file size to 0.5MB per file
   fileFilter: fileFilter,
 });
 
-module.exports = upload;
+/**
+ * Uploads a Multer file buffer directly to Cloudinary.
+ * @param {Buffer} buffer - req.file.buffer
+ * @param {string} folder - Cloudinary folder name (e.g., "tutor_platform/passports")
+ * @param {string} resourceType - "image", "raw", or "auto"
+ * @returns {Promise<object>} Cloudinary upload result (contains secure_url & public_id)
+ */
+const uploadToCloudinary = (
+  buffer,
+  folder = "tutor_platform",
+  resourceType = "auto",
+) => {
+  return new Promise((resolve, reject) => {
+    const stream = cloudinary.uploader.upload_stream(
+      {
+        folder,
+        resource_type: resourceType,
+      },
+      (error, result) => {
+        if (error) return reject(error);
+        resolve(result);
+      },
+    );
+    stream.end(buffer);
+  });
+};
+
+// Configure multer fields for multi-file upload support during registration
+const uploadFields = upload.fields([
+  { name: "passport", maxCount: 1 },
+  { name: "certificates", maxCount: 5 }, // Allow up to 5 certificates/files for tutors
+]);
+
+// Catch Multer size/type errors locally on upload routes
+const handleUploadFields = (req, res, next) => {
+  uploadFields(req, res, (err) => {
+    if (err instanceof multer.MulterError) {
+      if (err.code === "LIMIT_FILE_SIZE") {
+        return res
+          .status(400)
+          .json({ error: "Each file must be 500 KB or smaller." });
+      }
+      if (err.code === "LIMIT_UNEXPECTED_FILE") {
+        return res
+          .status(400)
+          .json({ error: "Too many files or unexpected upload field." });
+      }
+      return res.status(400).json({ error: err.message });
+    }
+    if (err) {
+      return res.status(400).json({ error: err.message });
+    }
+    next();
+  });
+};
+
+module.exports = { upload, uploadToCloudinary, handleUploadFields };

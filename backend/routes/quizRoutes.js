@@ -2,7 +2,7 @@
 const express = require("express");
 // const quizController = require('../controllers/quizController');
 const { verifyToken, requireRole } = require("../middleware/auth");
-const upload = require("../middleware/upload");
+const { upload } = require("../middleware/upload");
 const {
   getAllQuizzes,
   getQuizDetails,

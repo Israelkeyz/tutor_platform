@@ -14,6 +14,7 @@ import {
 import { cn } from "../../utils/cn";
 import { useAuth } from "../../context/AuthContext";
 import { useNavigate } from "react-router-dom";
+import webIcon from "../../assets/tutor-hub-icon-white.png";
 
 const tutorLinks = [
   { to: "/dashboard", label: "Overview", icon: LayoutDashboard, end: true },
@@ -77,12 +78,12 @@ export default function Sidebar({ open, onClose }) {
         {/* Brand */}
         <div className="h-16 flex items-center justify-between px-5 border-b border-white/15 shrink-0">
           <div className="flex items-center gap-2">
-            <div
-              className="h-8 w-8 rounded-lg bg-white/20 flex items-center justify-center text-white font-bold text-sm"
+            <img
+              src={webIcon}
+              // className="h-6 w-6 rounded-lg color bg-white/90 flex items-center justify-center text-white font-bold text-sm"
+              className="h-6 w-6  flex items-center justify-center text-white font-bold text-sm"
               onClick={() => navigate("/")}
-            >
-              TH
-            </div>
+            />
             <a
               className="font-semibold text-white hover:text-bg-soft"
               onClick={() => navigate("/")}

@@ -6,11 +6,19 @@ const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const db = require("../config/db");
+const cloudinary = require("../config/cloudinary");
+const { uploadToCloudinary } = require("../middleware/upload");
 const {
   sendVerificationEmail,
   sendPasswordResetEmail,
 } = require("../utils/email");
+const {
+  extractCloudinaryPublicId,
+  destroyCloudinaryAsset,
+} = require("../utils/cloudinaryHelpers");
 require("dotenv").config();
+
+// HELPERS
 
 // /**
 //  * Register a new Student, Parent, or Tutor
@@ -123,6 +131,110 @@ require("dotenv").config();
 /**
  * Register a new Student, Parent, or Tutor
  */
+// exports.register = async (req, res) => {
+//   const connection = await db.getConnection();
+//   try {
+//     await connection.beginTransaction();
+
+//     // [UPDATED] Destructure phone from request body
+//     const { role, full_name, email, phone, password, country, city, children } =
+//       req.body;
+
+//     // 1. Validate required fields
+//     if (!role || !full_name || !email || !password || !country || !city) {
+//       return res
+//         .status(400)
+//         .json({ error: "Please fill in all required fields." });
+//     }
+
+//     // 2. Check if email already exists
+//     const [existingUsers] = await connection.query(
+//       "SELECT id FROM users WHERE email = ?",
+//       [email],
+//     );
+//     if (existingUsers.length > 0) {
+//       return res.status(400).json({ error: "Email is already registered." });
+//     }
+
+//     // 3. Hash password securely
+//     const salt = await bcrypt.genSalt(10);
+//     const passwordHash = await bcrypt.hash(password, salt);
+
+//     // 4. Extract uploaded passport file URL if present
+//     const passportUrl =
+//       req.files && req.files["passport"]
+//         ? `/uploads/passports/${req.files["passport"][0].filename}`
+//         : null;
+
+//     // 5. Generate secure email verification token
+//     const verificationToken = crypto.randomBytes(32).toString("hex");
+
+//     // 6. Insert user record into database (Including phone, which can be null/empty)
+//     const [userResult] = await connection.query(
+//       `INSERT INTO users (role, full_name, email, phone, password_hash, country, city, passport_url, verification_token)
+//              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+//       [
+//         role,
+//         full_name,
+//         email,
+//         phone || null,
+//         passwordHash,
+//         country,
+//         city,
+//         passportUrl,
+//         verificationToken,
+//       ],
+//     );
+//     const userId = userResult.insertId;
+
+//     // 7. Handle Parent-specific logic: Insert associated children profiles if role is parent
+//     if (role === "parent" && children) {
+//       const parsedChildren =
+//         typeof children === "string" ? JSON.parse(children) : children;
+//       if (Array.isArray(parsedChildren)) {
+//         for (const child of parsedChildren) {
+//           if (child.child_name && child.age) {
+//             await connection.query(
+//               `INSERT INTO children (parent_id, child_name, age) VALUES (?, ?, ?)`,
+//               [userId, child.child_name, child.age],
+//             );
+//           }
+//         }
+//       }
+//     }
+
+//     // 8. Handle Tutor-specific logic: Insert multiple certificate files into tutor_certifications table
+//     if (role === "tutor" && req.files && req.files["certificates"]) {
+//       const certFiles = req.files["certificates"];
+//       for (const cert of certFiles) {
+//         await connection.query(
+//           `INSERT INTO tutor_certifications (tutor_id, document_type, file_url) VALUES (?, ?, ?)`,
+//           [
+//             userId,
+//             "General Certificate / Document",
+//             `/uploads/certificates/${cert.filename}`,
+//           ],
+//         );
+//       }
+//     }
+
+//     await connection.commit();
+//     connection.release();
+
+//     // 9. Send account activation email via Brevo
+//     await sendVerificationEmail(email, full_name, verificationToken);
+
+//     res.status(201).json({
+//       message:
+//         "Registration successful! Please check your email to activate your account before logging in.",
+//     });
+//   } catch (error) {
+//     await connection.rollback();
+//     connection.release();
+//     console.error("[Registration Error]:", error);
+//     res.status(500).json({ error: "Server error during registration." });
+//   }
+// };
 exports.register = async (req, res) => {
   const connection = await db.getConnection();
   try {
@@ -134,6 +246,8 @@ exports.register = async (req, res) => {
 
     // 1. Validate required fields
     if (!role || !full_name || !email || !password || !country || !city) {
+      await connection.rollback();
+      connection.release();
       return res
         .status(400)
         .json({ error: "Please fill in all required fields." });
@@ -145,6 +259,8 @@ exports.register = async (req, res) => {
       [email],
     );
     if (existingUsers.length > 0) {
+      await connection.rollback();
+      connection.release();
       return res.status(400).json({ error: "Email is already registered." });
     }
 
@@ -152,11 +268,21 @@ exports.register = async (req, res) => {
     const salt = await bcrypt.genSalt(10);
     const passwordHash = await bcrypt.hash(password, salt);
 
-    // 4. Extract uploaded passport file URL if present
-    const passportUrl =
-      req.files && req.files["passport"]
-        ? `/uploads/passports/${req.files["passport"][0].filename}`
-        : null;
+    // 4. Upload passport file to Cloudinary if present
+    let passportUrl = null;
+    if (
+      req.files &&
+      req.files["passport"] &&
+      req.files["passport"].length > 0
+    ) {
+      const passportFile = req.files["passport"][0];
+      const uploadedPassport = await uploadToCloudinary(
+        passportFile.buffer,
+        "tutor_platform/passports",
+        "image",
+      );
+      passportUrl = uploadedPassport.secure_url;
+    }
 
     // 5. Generate secure email verification token
     const verificationToken = crypto.randomBytes(32).toString("hex");
@@ -195,17 +321,18 @@ exports.register = async (req, res) => {
       }
     }
 
-    // 8. Handle Tutor-specific logic: Insert multiple certificate files into tutor_certifications table
+    // 8. Handle Tutor-specific logic: Upload & insert multiple certificate files into tutor_certifications table
     if (role === "tutor" && req.files && req.files["certificates"]) {
       const certFiles = req.files["certificates"];
       for (const cert of certFiles) {
+        const uploadedCert = await uploadToCloudinary(
+          cert.buffer,
+          "tutor_platform/certificates",
+          "auto",
+        );
         await connection.query(
           `INSERT INTO tutor_certifications (tutor_id, document_type, file_url) VALUES (?, ?, ?)`,
-          [
-            userId,
-            "General Certificate / Document",
-            `/uploads/certificates/${cert.filename}`,
-          ],
+          [userId, "General Certificate / Document", uploadedCert.secure_url],
         );
       }
     }
@@ -227,7 +354,6 @@ exports.register = async (req, res) => {
     res.status(500).json({ error: "Server error during registration." });
   }
 };
-
 /**
  * Verify user email via token link
  */
@@ -430,6 +556,77 @@ exports.resetPassword = async (req, res) => {
 /**
  * [AUTHENTICATED USER] Update personal bio-data and optional new passport/certificates
  */
+// exports.updateProfile = async (req, res) => {
+//   const connection = await db.getConnection();
+//   try {
+//     await connection.beginTransaction();
+
+//     const userId = req.user.id;
+//     const { full_name, phone, country, city } = req.body;
+
+//     // 1. Fetch current user record
+//     const [users] = await connection.query("SELECT * FROM users WHERE id = ?", [
+//       userId,
+//     ]);
+//     if (users.length === 0) {
+//       connection.release();
+//       return res.status(404).json({ error: "User not found." });
+//     }
+//     const currentUser = users[0];
+
+//     // 2. Determine new passport URL if a new one was uploaded
+//     let passportUrl = currentUser.passport_url;
+//     if (
+//       req.files &&
+//       req.files["passport"] &&
+//       req.files["passport"].length > 0
+//     ) {
+//       passportUrl = `/uploads/passports/${req.files["passport"][0].filename}`;
+//     }
+
+//     // 3. Update core user details
+//     await connection.query(
+//       `UPDATE users SET full_name = ?, phone = ?, country = ?, city = ?, passport_url = ? WHERE id = ?`,
+//       [
+//         full_name || currentUser.full_name,
+//         phone !== undefined ? phone : currentUser.phone,
+//         country || currentUser.country,
+//         city || currentUser.city,
+//         passportUrl,
+//         userId,
+//       ],
+//     );
+
+//     // 4. If user is a tutor and uploaded new certificates, add them to tutor_certifications table
+//     if (
+//       currentUser.role === "tutor" &&
+//       req.files &&
+//       req.files["certificates"]
+//     ) {
+//       const certFiles = req.files["certificates"];
+//       for (const cert of certFiles) {
+//         await connection.query(
+//           `INSERT INTO tutor_certifications (tutor_id, document_type, file_url) VALUES (?, ?, ?)`,
+//           [
+//             userId,
+//             "Updated Certificate / Document",
+//             `/uploads/certificates/${cert.filename}`,
+//           ],
+//         );
+//       }
+//     }
+
+//     await connection.commit();
+//     connection.release();
+
+//     res.json({ message: "Profile and files successfully updated." });
+//   } catch (error) {
+//     await connection.rollback();
+//     connection.release();
+//     console.error("[Update Profile Error]:", error);
+//     res.status(500).json({ error: "Server error while updating profile." });
+//   }
+// };
 exports.updateProfile = async (req, res) => {
   const connection = await db.getConnection();
   try {
@@ -443,19 +640,30 @@ exports.updateProfile = async (req, res) => {
       userId,
     ]);
     if (users.length === 0) {
+      await connection.rollback();
       connection.release();
       return res.status(404).json({ error: "User not found." });
     }
     const currentUser = users[0];
 
-    // 2. Determine new passport URL if a new one was uploaded
+    // 2. Upload new passport to Cloudinary if provided
     let passportUrl = currentUser.passport_url;
+    const previousPassportUrl = currentUser.passport_url;
+    let passportReplaced = false;
+
     if (
       req.files &&
       req.files["passport"] &&
       req.files["passport"].length > 0
     ) {
-      passportUrl = `/uploads/passports/${req.files["passport"][0].filename}`;
+      const passportFile = req.files["passport"][0];
+      const uploadedPassport = await uploadToCloudinary(
+        passportFile.buffer,
+        "tutor_platform/passports",
+        "image",
+      );
+      passportUrl = uploadedPassport.secure_url;
+      passportReplaced = true;
     }
 
     // 3. Update core user details
@@ -471,7 +679,7 @@ exports.updateProfile = async (req, res) => {
       ],
     );
 
-    // 4. If user is a tutor and uploaded new certificates, add them to tutor_certifications table
+    // 4. If user is a tutor and uploaded new certificates, upload & add them to tutor_certifications table
     if (
       currentUser.role === "tutor" &&
       req.files &&
@@ -479,19 +687,25 @@ exports.updateProfile = async (req, res) => {
     ) {
       const certFiles = req.files["certificates"];
       for (const cert of certFiles) {
+        const uploadedCert = await uploadToCloudinary(
+          cert.buffer,
+          "tutor_platform/certificates",
+          "auto",
+        );
         await connection.query(
           `INSERT INTO tutor_certifications (tutor_id, document_type, file_url) VALUES (?, ?, ?)`,
-          [
-            userId,
-            "Updated Certificate / Document",
-            `/uploads/certificates/${cert.filename}`,
-          ],
+          [userId, "Updated Certificate / Document", uploadedCert.secure_url],
         );
       }
     }
 
     await connection.commit();
     connection.release();
+
+    // Remove old Cloudinary passport only after DB commit succeeds
+    if (passportReplaced && previousPassportUrl) {
+      await destroyCloudinaryAsset(previousPassportUrl, "image");
+    }
 
     res.json({ message: "Profile and files successfully updated." });
   } catch (error) {
@@ -505,6 +719,28 @@ exports.updateProfile = async (req, res) => {
 /**
  * [TUTOR] Delete a specific certificate file
  */
+// exports.deleteTutorCertificate = async (req, res) => {
+//   try {
+//     const tutorId = req.user.id;
+//     const { certId } = req.params;
+
+//     const [certs] = await db.query(
+//       "SELECT * FROM tutor_certifications WHERE id = ? AND tutor_id = ?",
+//       [certId, tutorId],
+//     );
+//     if (certs.length === 0) {
+//       return res
+//         .status(404)
+//         .json({ error: "Certificate not found or unauthorized." });
+//     }
+
+//     await db.query("DELETE FROM tutor_certifications WHERE id = ?", [certId]);
+//     res.json({ message: "Certificate deleted successfully." });
+//   } catch (error) {
+//     console.error("[Delete Certificate Error]:", error);
+//     res.status(500).json({ error: "Server error while deleting certificate." });
+//   }
+// };
 exports.deleteTutorCertificate = async (req, res) => {
   try {
     const tutorId = req.user.id;
@@ -520,7 +756,19 @@ exports.deleteTutorCertificate = async (req, res) => {
         .json({ error: "Certificate not found or unauthorized." });
     }
 
+    const certRecord = certs[0];
+
     await db.query("DELETE FROM tutor_certifications WHERE id = ?", [certId]);
+
+    // Clean up Cloudinary asset (try image first, then raw for PDFs/docs)
+    const publicId = extractCloudinaryPublicId(certRecord.file_url);
+    if (publicId) {
+      const resourceType = certRecord.file_url.includes("/raw/upload/")
+        ? "raw"
+        : "image";
+      await destroyCloudinaryAsset(certRecord.file_url, resourceType);
+    }
+
     res.json({ message: "Certificate deleted successfully." });
   } catch (error) {
     console.error("[Delete Certificate Error]:", error);
