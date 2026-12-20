@@ -707,7 +707,18 @@ exports.updateProfile = async (req, res) => {
       await destroyCloudinaryAsset(previousPassportUrl, "image");
     }
 
-    res.json({ message: "Profile and files successfully updated." });
+    // [update] - return the updated profile data so client has the exact cloudinary url immediately
+    const [updatedRows] = await db.query(
+      `SELECT id, role, full_name, email, phone, country, city, passport_url, is_verified
+       FROM users WHERE id = ?`,
+      [userId],
+    );
+
+    res.json({
+      message: "Profile and files successfully updated.",
+      passport_url: passportUrl,
+      user: updatedRows[0] || null,
+    });
   } catch (error) {
     await connection.rollback();
     connection.release();

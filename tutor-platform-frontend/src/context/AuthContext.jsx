@@ -9,6 +9,22 @@ import { authApi } from "../services/api";
 
 const AuthContext = createContext(null);
 
+// Sync Helper
+// In AuthContext.jsx
+const updateUser = (patchOrUser) => {
+  setUser((prev) => {
+    const next =
+      typeof patchOrUser === "function"
+        ? patchOrUser(prev)
+        : { ...(prev || {}), ...patchOrUser };
+
+    if (next) {
+      localStorage.setItem("user", JSON.stringify(next));
+    }
+    return next;
+  });
+};
+
 /**
  * AuthProvider – centralized auth state using React Context.
  * Stores token + user (including passport_url when available) in localStorage.
@@ -85,6 +101,7 @@ export function AuthProvider({ children }) {
     updateUser,
     isAuthenticated,
     setUser,
+    updateUser,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
