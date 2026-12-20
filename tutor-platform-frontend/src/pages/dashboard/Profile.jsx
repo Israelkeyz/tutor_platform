@@ -459,7 +459,8 @@ function withCacheBust(url, version) {
  * - Update modal writes back and refreshes
  */
 export default function Profile() {
-  const { user, profileExtras, refreshProfile, setProfileExtras } = useAuth();
+  const { user, profileExtras, refreshProfile, setProfileExtras, updateUser } =
+    useAuth();
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [certsLoading, setCertsLoading] = useState(false);
@@ -586,6 +587,12 @@ export default function Profile() {
       }
 
       const { data } = await authApi.updateProfile(fd);
+
+      if (data?.user) {
+        updateUser(data.user);
+      } else if (data?.passport_url) {
+        updateUser({ passport_url: data.passport_url });
+      }
 
       await refreshProfile?.();
       if (user?.role === "tutor") {
